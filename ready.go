@@ -77,14 +77,11 @@ func main() {
 
 	for _, t := range cfg.Tasks {
 		if !*all {
-			staged, err := exec.Command("git", "diff", "--name-only", "--cached", "--diff-filter=AM").CombinedOutput()
+			staged, err := exec.Command("git", "diff", "--name-only", "--cached", "--no-renames", "-z").CombinedOutput()
 			if err != nil {
 				log.Fatalf("Error determining files with changes: %v 💥\n", err)
 			}
-			if len(staged) == 0 {
-				continue
-			}
-			if t.Directory != "" && !strings.Contains(string(staged), addTrailingSlash(t.Directory)) {
+			if !hasStagedFiles(staged, t.Directory) {
 				continue
 			}
 		}
@@ -195,12 +192,18 @@ func runTask(t task) (string, error) {
 	return string(output), nil
 }
 
-func addTrailingSlash(dir string) string {
-	if runtime.GOOS == "windows" {
-		dir += "\\"
-	} else {
-		dir += "/"
+func hasStagedFiles(staged []byte, dir string) bool {
+	if len(staged) == 0 {
+		return false
 	}
-
-	return dir
+	dir = filepath.ToSlash(filepath.Clean(dir))
+	if dir == "." {
+		return true
+	}
+	for _, file := range strings.Split(string(staged), "\x00") {
+		if strings.HasPrefix(file, dir+"/") {
+			return true
+		}
+	}
+	return false
 }

@@ -62,6 +62,10 @@ tasks:
     command: golangci-lint run # This will run in the app-2 directory (./app-2)
 ```
 
+Without `-all`, a scoped task runs only for staged changes in its directory or subdirectories. Deletions count as changes. A move affects both its old and new directories.
+
+`app-1`, `./app-1`, and `app-1/` select the same directory. Use `.` or omit `directory` to select changes anywhere in the repository.
+
 ## YAML file reference
 
 ```yaml
