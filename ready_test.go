@@ -59,6 +59,8 @@ func TestHookSafety(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			runTestCommand(t, dir, env, "git", "init", "-q")
 			runTestCommand(t, dir, env, "git", "config", "user.name", "Ready Test")
@@ -121,6 +123,8 @@ func TestHookInstallation(t *testing.T) {
 		{name: "Git warning", gitWarning: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			runTestCommand(t, dir, env, "git", "init", "-q", "--template=")
 			runTestCommand(t, dir, env, "git", "config", "user.name", "Ready Test")
@@ -201,6 +205,8 @@ func TestHookOverwrite(t *testing.T) {
 		{name: "decline configured hook", hooksPath: "custom hooks", input: "no\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			runTestCommand(t, dir, env, "git", "init", "-q", "--template=")
 			hooksDir := filepath.Join(dir, ".git", "hooks")
@@ -260,6 +266,8 @@ func TestHookInstallationErrors(t *testing.T) {
 		{name: "hooks path is a file", blocked: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			blocked := filepath.Join(dir, "blocked")
 			if tt.blocked {
@@ -445,6 +453,8 @@ func TestTaskSelection(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			runTestCommand(t, dir, env, "git", "init", "-q")
 			runTestCommand(t, dir, env, "git", "config", "user.name", "Ready Test")
@@ -606,6 +616,8 @@ func TestConfigValidation(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			writeTestFile(t, filepath.Join(dir, "ready.yaml"), []byte(tt.yaml))
 			cmd := exec.Command(binary, "-all")
