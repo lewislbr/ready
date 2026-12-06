@@ -303,6 +303,136 @@ func TestTaskSelection(t *testing.T) {
 	}
 }
 
+func TestConfigValidation(t *testing.T) {
+	binary := buildReady(t)
+	const firstTask = "  - name: check\n    command: echo ran> ran\n"
+
+	for _, tt := range []struct {
+		name      string
+		yaml      string
+		wantError string
+		wantTasks int
+	}{
+		{
+			name:      "valid tasks",
+			yaml:      "tasks:\n" + firstTask,
+			wantTasks: 1,
+		},
+		{
+			name:      "duplicate task names",
+			yaml:      "tasks:\n" + firstTask + firstTask,
+			wantTasks: 2,
+		},
+		{
+			name: "empty task list",
+			yaml: "tasks: []\n",
+		},
+		{
+			name:      "empty document",
+			wantError: "tasks is required",
+		},
+		{
+			name:      "null document",
+			yaml:      "null\n",
+			wantError: "tasks is required",
+		},
+		{
+			name:      "missing task list",
+			yaml:      "{}\n",
+			wantError: "tasks is required",
+		},
+		{
+			name:      "null task list",
+			yaml:      "tasks: null\n",
+			wantError: "tasks is required",
+		},
+		{
+			name:      "missing task name",
+			yaml:      "tasks:\n  - command: echo ran> ran\n",
+			wantError: "task 1: name is required",
+		},
+		{
+			name:      "blank task name",
+			yaml:      "tasks:\n  - name: '   '\n    command: echo ran> ran\n",
+			wantError: "task 1: name is required",
+		},
+		{
+			name:      "missing command",
+			yaml:      "tasks:\n  - name: check\n",
+			wantError: "task 1 (\"check\"): command is required",
+		},
+		{
+			name:      "blank command",
+			yaml:      "tasks:\n  - name: check\n    command: \"\\t \\n\"\n",
+			wantError: "task 1 (\"check\"): command is required",
+		},
+		{
+			name:      "null task",
+			yaml:      "tasks: [null]\n",
+			wantError: "task 1: name is required",
+		},
+		{
+			name:      "unknown config field",
+			yaml:      "tasks:\n" + firstTask + "unexpected: true\n",
+			wantError: "field unexpected not found",
+		},
+		{
+			name:      "unknown task field",
+			yaml:      "tasks:\n" + firstTask + "    direcotry: app\n",
+			wantError: "field direcotry not found",
+		},
+		{
+			name:      "duplicate YAML field",
+			yaml:      "tasks:\n" + firstTask + "    command: echo duplicate\n",
+			wantError: "field command already set",
+		},
+		{
+			name:      "malformed YAML",
+			yaml:      "tasks: [\n",
+			wantError: "unmarshalling data",
+		},
+		{
+			name:      "invalid task list type",
+			yaml:      "tasks: true\n",
+			wantError: "unmarshalling data",
+		},
+		{
+			name:      "later invalid task",
+			yaml:      "tasks:\n" + firstTask + "  - name: later\n",
+			wantError: "task 2 (\"later\"): command is required",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeTestFile(t, filepath.Join(dir, "ready.yaml"), []byte(tt.yaml))
+			cmd := exec.Command(binary, "-all")
+			cmd.Dir = dir
+			cmd.Env = readyTestEnv(binary)
+			out, err := cmd.CombinedOutput()
+			output := string(out)
+			if (err != nil) != (tt.wantError != "") {
+				t.Fatalf("Ready error = %v, want error %q\n%s", err, tt.wantError, output)
+			}
+			if tt.wantError != "" && (!strings.Contains(output, "Failed to get config:") || !strings.Contains(output, tt.wantError)) {
+				t.Errorf("missing config error %q:\n%s", tt.wantError, output)
+			}
+			if strings.Contains(output, "panic:") {
+				t.Errorf("Ready panicked:\n%s", output)
+			}
+			if got := strings.Count(output, "Running task "); got != tt.wantTasks {
+				t.Errorf("started %d tasks, want %d\n%s", got, tt.wantTasks, output)
+			}
+			_, markerErr := os.Stat(filepath.Join(dir, "ran"))
+			if markerErr != nil && !os.IsNotExist(markerErr) {
+				t.Fatal(markerErr)
+			}
+			if ran := markerErr == nil; ran != (tt.wantTasks > 0) {
+				t.Errorf("task ran = %v, want %v", ran, tt.wantTasks > 0)
+			}
+		})
+	}
+}
+
 func buildReady(t *testing.T) string {
 	t.Helper()
 	name := "ready"
