@@ -47,7 +47,7 @@ tasks:
   - name: format
     command: gofumpt -l -w .
   - name: lint
-    command: golangci-lint run
+    command: staticcheck ./...
 ```
 
 By default, commands will be run in the root directory, but they can be scoped to nested directories with the `directory` option:
@@ -58,10 +58,10 @@ tasks:
     command: gofumpt -l -w . # This will run in the root directory (./)
   - name: lint
     directory: app-1
-    command: golangci-lint run # This will run in the app-1 directory (./app-1)
+    command: staticcheck ./... # This will run in the app-1 directory (./app-1)
   - name: lint
     directory: app-2
-    command: golangci-lint run # This will run in the app-2 directory (./app-2)
+    command: staticcheck ./... # This will run in the app-2 directory (./app-2)
 ```
 
 Without `-all`, a scoped task runs only for staged changes in its directory or subdirectories. Deletions count as changes. A move affects both its old and new directories.
@@ -90,3 +90,11 @@ Ready rejects empty or null configurations, unknown fields, and duplicate YAML k
 ## Contributing
 
 This project started as a way to learn and to solve a need I had. If you think it can be improved in any way, you are very welcome to contribute!
+
+With `gofumpt` and `staticcheck` installed, run the local checks:
+
+```sh
+ready -all
+```
+
+This runs the tasks in `ready.yaml`. `go fix` and `gofumpt` can change files. Review those changes before you commit.
