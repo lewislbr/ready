@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,42 +19,40 @@ func TestHookSafety(t *testing.T) {
 		name        string
 		unstaged    []byte
 		command     string
-		wantFailure bool
+		wantCommit  bool
 		wantMessage string
 	}{
 		{
-			name:    "unchanged files",
-			command: "echo checked",
+			name:       "unchanged files",
+			command:    "echo checked",
+			wantCommit: true,
 		},
 		{
-			name:     "unchanged existing unstaged changes",
-			unstaged: []byte("before\n"),
-			command:  "echo checked",
+			name:       "unchanged existing unstaged changes",
+			unstaged:   []byte("before\n"),
+			command:    "echo checked",
+			wantCommit: true,
 		},
 		{
 			name:        "new unstaged changes",
 			command:     "echo after> tracked.txt",
-			wantFailure: true,
 			wantMessage: "Some files have been modified by the hook",
 		},
 		{
 			name:        "modified existing unstaged text",
 			unstaged:    []byte("before\n"),
 			command:     "echo after> tracked.txt",
-			wantFailure: true,
 			wantMessage: "Some files have been modified by the hook",
 		},
 		{
 			name:        "modified existing unstaged binary",
 			unstaged:    []byte{0, 1},
 			command:     "git show HEAD:replacement.bin > tracked.txt",
-			wantFailure: true,
 			wantMessage: "Some files have been modified by the hook",
 		},
 		{
 			name:        "failed task",
 			command:     "exit 7",
-			wantFailure: true,
 			wantMessage: "Failure",
 		},
 	} {
@@ -83,17 +80,17 @@ func TestHookSafety(t *testing.T) {
 			cmd.Dir = dir
 			cmd.Env = env
 			output, err := cmd.CombinedOutput()
-			if (err != nil) != tt.wantFailure {
-				t.Fatalf("commit error = %v, want failure = %v\n%s", err, tt.wantFailure, output)
+			if (err == nil) != tt.wantCommit {
+				t.Fatalf("commit error = %v, want commit = %v\n%s", err, tt.wantCommit, output)
 			}
 			if !strings.Contains(string(output), tt.wantMessage) {
 				t.Errorf("commit output does not contain %q:\n%s", tt.wantMessage, output)
 			}
 			head := runTestCommand(t, dir, env, "git", "rev-parse", "HEAD")
-			if bytes.Equal(head, initialHead) != tt.wantFailure {
-				t.Errorf("commit changed HEAD = %v, want %v", !bytes.Equal(head, initialHead), !tt.wantFailure)
+			if committed := head != initialHead; committed != tt.wantCommit {
+				t.Errorf("commit changed HEAD = %v, want %v", committed, tt.wantCommit)
 			}
-			if staged := runTestCommand(t, dir, env, "git", "show", ":tracked.txt"); string(staged) != "staged\n" {
+			if staged := runTestCommand(t, dir, env, "git", "show", ":tracked.txt"); staged != "staged\n" {
 				t.Errorf("staged content changed to %q", staged)
 			}
 		})
@@ -110,7 +107,7 @@ func TestInterruptedTask(t *testing.T) {
 		t.Run(sig.String(), func(t *testing.T) {
 			dir := t.TempDir()
 			writeTestFile(t, filepath.Join(dir, "ready.yaml"), []byte("tasks:\n  - name: wait\n    command: echo started > started; sleep 2\n"))
-			var output bytes.Buffer
+			var output strings.Builder
 			cmd := exec.Command(binary, "-all")
 			cmd.Dir = dir
 			cmd.Env = readyTestEnv(binary)
@@ -177,7 +174,7 @@ func readyTestEnv(binary string) []string {
 	)
 }
 
-func runTestCommand(t *testing.T, dir string, env []string, name string, args ...string) []byte {
+func runTestCommand(t *testing.T, dir string, env []string, name string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
@@ -186,7 +183,7 @@ func runTestCommand(t *testing.T, dir string, env []string, name string, args ..
 	if err != nil {
 		t.Fatalf("%s %v: %v\n%s", name, args, err, output)
 	}
-	return output
+	return string(output)
 }
 
 func writeTestFile(t *testing.T, path string, contents []byte) {

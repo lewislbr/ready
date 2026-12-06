@@ -129,12 +129,7 @@ func installHook() error {
 
 initial_state=$(git diff --binary --no-ext-diff --no-textconv) || exit $?
 
-ready
-
-exit_status=$?
-if [ $exit_status -ne 0 ]; then
-	exit $exit_status
-fi
+ready || exit $?
 
 latest_state=$(git diff --binary --no-ext-diff --no-textconv) || exit $?
 if [ "$latest_state" != "$initial_state" ]; then
