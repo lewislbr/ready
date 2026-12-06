@@ -101,7 +101,7 @@ The release workflow builds these targets:
 
 Git and `ready` must be on `$PATH` when the hook runs. On Windows, use Git for Windows to provide the hook's POSIX `sh`. Install each task's tools separately and use commands that work with the platform's shell.
 
-Building from source requires Go 1.25 or newer.
+Building from source requires Go 1.27 or newer.
 
 ## Exit codes
 
