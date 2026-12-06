@@ -32,12 +32,12 @@ type (
 var Version string
 
 func main() {
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	go func() {
-		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 		<-sig
 		fmt.Println("\n\nReady stopped 🛑")
-		os.Exit(0)
+		os.Exit(1)
 	}()
 
 	if len(os.Args) > 1 && os.Args[1] == "init" {
@@ -124,11 +124,10 @@ func installHook() error {
 		}
 	}
 
-	content := []byte(`
-#!/bin/sh
+	content := []byte(`#!/bin/sh
 # Hook created by Ready https://github.com/lewislbr/ready
 
-initial_state=$(git diff --name-only)
+initial_state=$(git diff --binary --no-ext-diff --no-textconv) || exit $?
 
 ready
 
@@ -137,8 +136,8 @@ if [ $exit_status -ne 0 ]; then
 	exit $exit_status
 fi
 
-latest_state=$(git diff --name-only)
-if [[ $latest_state != $initial_state ]]; then
+latest_state=$(git diff --binary --no-ext-diff --no-textconv) || exit $?
+if [ "$latest_state" != "$initial_state" ]; then
 	echo "Some files have been modified by the hook. Please handle them and commit again 🔧"
 	exit 1
 fi
