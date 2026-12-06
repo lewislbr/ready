@@ -24,13 +24,15 @@ Or download the binary from the [releases page](https://github.com/lewislbr/read
 
 2. Install hook
 
-Run `ready init` in the repository root path (where the folder `.git` is located).
+Run `ready init` from any directory inside the repository's working tree.
 
 ```sh
 ready init
 ```
 
-This will check for any existing pre-commit hook, and if found, it will prompt to override it or abort the process. If no hook is found, a new one with execution rights will be created.
+`ready init` creates an executable hook in Git's hooks directory. It supports linked worktrees and `core.hooksPath`, and creates the directory if needed.
+
+If a pre-commit hook exists, Ready shows its path and asks before replacing it. Replacing a shared hook affects every repository or worktree that uses it.
 
 The hook stops the commit if a task fails, Ready is interrupted, or a task changes a tracked file. Ready does not stage changes. Review the changes, stage the intended content, and commit again.
 
@@ -38,7 +40,7 @@ After you update Ready, run `ready init` again to update the installed hook. Con
 
 3. Create tasks file
 
-Create a file named `ready.yaml` and place it in the repository root path (where the folder `.git` is located).
+Create `ready.yaml` in the repository root directory.
 
 ```yaml
 tasks:

@@ -109,16 +109,24 @@ func main() {
 }
 
 func installHook() error {
-	hook := filepath.FromSlash("./.git/hooks/pre-commit")
-	_, err := os.Open(hook)
+	cmd := exec.Command("git", "rev-parse", "--git-path", "hooks/pre-commit")
+	cmd.Stderr = os.Stderr
+	output, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("determining hook path: %w", err)
+	}
+	hook := filepath.FromSlash(strings.TrimSuffix(string(output), "\n"))
+	_, err = os.Stat(hook)
 	if err == nil {
-		fmt.Println("A pre-commit hook already exists ℹ️  Do you want to overwrite it? [yes/no]")
+		fmt.Printf("A pre-commit hook already exists at %q ℹ️  Do you want to overwrite it? [yes/no]\n", hook)
 		res := ""
 		fmt.Fscan(os.Stdin, &res)
 		if res != "yes" {
 			fmt.Println("Ready stopped 🛑")
 			os.Exit(0)
 		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("checking hook: %w", err)
 	}
 
 	content := []byte(`#!/bin/sh
@@ -136,9 +144,15 @@ fi
 
 exit 0
 `)
+	if err := os.MkdirAll(filepath.Dir(hook), 0o755); err != nil {
+		return fmt.Errorf("creating hooks directory: %w", err)
+	}
 	err = os.WriteFile(hook, content, 0o755)
 	if err != nil {
 		return fmt.Errorf("creating file: %w", err)
+	}
+	if err := os.Chmod(hook, 0o755); err != nil {
+		return fmt.Errorf("making hook executable: %w", err)
 	}
 
 	return nil
