@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -15,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"gopkg.in/yaml.v2"
+	"gopkg.in/yaml.v3"
 )
 
 type (
@@ -25,7 +27,8 @@ type (
 		Name      string `yaml:"name"`
 	}
 	config struct {
-		Tasks []task `yaml:"tasks"`
+		// Pointers preserve null entries so validation can reject them.
+		Tasks []*task `yaml:"tasks"`
 	}
 )
 
@@ -86,7 +89,7 @@ func main() {
 			}
 		}
 		fmt.Printf("Running task %s... ⏳ ", t.Name)
-		output, err := runTask(t)
+		output, err := runTask(*t)
 		if err != nil {
 			fmt.Printf("Failure ❌\n\n%v\n", err)
 			os.Exit(1)
@@ -174,8 +177,10 @@ func (c *config) withYAML() (*config, error) {
 		return nil, fmt.Errorf("reading file: %w", err)
 	}
 
-	err = yaml.UnmarshalStrict(data, c)
-	if err != nil {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	err = decoder.Decode(c)
+	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("unmarshalling data: %w", err)
 	}
 	if err := c.validate(); err != nil {
@@ -190,7 +195,7 @@ func (c *config) validate() error {
 		return errors.New("tasks is required")
 	}
 	for i, t := range c.Tasks {
-		if strings.TrimSpace(t.Name) == "" {
+		if t == nil || strings.TrimSpace(t.Name) == "" {
 			return fmt.Errorf("task %d: name is required", i+1)
 		}
 		if strings.TrimSpace(t.Command) == "" {
@@ -232,7 +237,7 @@ func hasStagedFiles(staged []byte, dir string) bool {
 	if dir == "." {
 		return true
 	}
-	for _, file := range strings.Split(string(staged), "\x00") {
+	for file := range strings.SplitSeq(string(staged), "\x00") {
 		if strings.HasPrefix(file, dir+"/") {
 			return true
 		}

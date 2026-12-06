@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"gopkg.in/yaml.v2"
+	"gopkg.in/yaml.v3"
 )
 
 func TestHookSafety(t *testing.T) {
@@ -346,7 +346,7 @@ func TestInterruptedTask(t *testing.T) {
 func TestTaskSelection(t *testing.T) {
 	binary := buildReady(t)
 	env := readyTestEnv(binary)
-	tasks := []task{
+	tasks := []*task{
 		{Name: "root", Command: "echo selected"},
 		{Name: "dot-root", Directory: ".", Command: "echo selected"},
 		{Name: "app", Directory: "app", Command: "echo selected"},
@@ -565,6 +565,16 @@ func TestConfigValidation(t *testing.T) {
 			wantError: "task 1: name is required",
 		},
 		{
+			name:      "null task before valid task",
+			yaml:      "tasks:\n  - null\n" + firstTask,
+			wantError: "task 1: name is required",
+		},
+		{
+			name:      "null task after valid task",
+			yaml:      "tasks:\n" + firstTask + "  - null\n",
+			wantError: "task 2: name is required",
+		},
+		{
 			name:      "unknown config field",
 			yaml:      "tasks:\n" + firstTask + "unexpected: true\n",
 			wantError: "field unexpected not found",
@@ -577,7 +587,7 @@ func TestConfigValidation(t *testing.T) {
 		{
 			name:      "duplicate YAML field",
 			yaml:      "tasks:\n" + firstTask + "    command: echo duplicate\n",
-			wantError: "field command already set",
+			wantError: "mapping key \"command\" already defined",
 		},
 		{
 			name:      "malformed YAML",
