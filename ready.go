@@ -80,7 +80,9 @@ func main() {
 
 	for _, t := range cfg.Tasks {
 		if !*all {
-			staged, err := exec.Command("git", "diff", "--name-only", "--cached", "--no-renames", "-z").CombinedOutput()
+			cmd := exec.Command("git", "diff", "--name-only", "--cached", "--no-renames", "-z")
+			cmd.Stderr = os.Stderr
+			staged, err := cmd.Output()
 			if err != nil {
 				log.Fatalf("Error determining files with changes: %v 💥\n", err)
 			}

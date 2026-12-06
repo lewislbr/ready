@@ -376,9 +376,11 @@ func TestTaskSelection(t *testing.T) {
 		change      string
 		destination string
 		all         bool
+		gitWarning  bool
 		wantTasks   string
 	}{
 		{name: "no staged changes"},
+		{name: "no staged changes with Git warning", gitWarning: true},
 		{
 			name:   "unstaged changes only",
 			file:   "app/file.txt",
@@ -395,6 +397,13 @@ func TestTaskSelection(t *testing.T) {
 			file:      "app/file.txt",
 			change:    "modify",
 			wantTasks: appTasks,
+		},
+		{
+			name:       "modified file with Git warning",
+			file:       "app/file.txt",
+			change:     "modify",
+			gitWarning: true,
+			wantTasks:  appTasks,
 		},
 		{
 			name:      "deleted root file",
@@ -472,6 +481,9 @@ func TestTaskSelection(t *testing.T) {
 			}
 			runTestCommand(t, dir, env, "git", "add", ".")
 			runTestCommand(t, dir, env, "git", "commit", "-qm", "initial")
+			if tt.gitWarning {
+				runTestCommand(t, dir, env, "git", "config", "core.fsyncObjectFiles", "true")
+			}
 
 			switch tt.change {
 			case "add", "modify", "unstaged":
