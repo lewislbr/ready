@@ -99,6 +99,199 @@ func TestHookSafety(t *testing.T) {
 	}
 }
 
+func TestHookInstallation(t *testing.T) {
+	binary := buildReady(t)
+	env := readyTestEnv(binary)
+
+	for _, tt := range []struct {
+		name       string
+		worktree   bool
+		hooksPath  string
+		nested     bool
+		gitWarning bool
+	}{
+		{name: "regular repository"},
+		{name: "repository subdirectory", nested: true},
+		{name: "linked worktree", worktree: true},
+		{name: "relative hooks path", hooksPath: "relative"},
+		{name: "relative hooks path from subdirectory", hooksPath: "relative", nested: true},
+		{name: "absolute hooks path", hooksPath: "absolute"},
+		{name: "linked worktree with relative hooks path", worktree: true, hooksPath: "relative", nested: true},
+		{name: "linked worktree with absolute hooks path", worktree: true, hooksPath: "absolute"},
+		{name: "Git warning", gitWarning: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			runTestCommand(t, dir, env, "git", "init", "-q", "--template=")
+			runTestCommand(t, dir, env, "git", "config", "user.name", "Ready Test")
+			runTestCommand(t, dir, env, "git", "config", "user.email", "ready@example.invalid")
+			writeTestFile(t, filepath.Join(dir, "tracked.txt"), []byte("original\n"))
+			runTestCommand(t, dir, env, "git", "add", ".")
+			runTestCommand(t, dir, env, "git", "commit", "-qm", "initial")
+			hook := filepath.Join(dir, ".git", "hooks", "pre-commit")
+			if tt.worktree {
+				worktree := filepath.Join(t.TempDir(), "linked worktree")
+				runTestCommand(t, dir, env, "git", "worktree", "add", "-qb", "linked", worktree)
+				dir = worktree
+			}
+			switch tt.hooksPath {
+			case "relative":
+				runTestCommand(t, dir, env, "git", "config", "core.hooksPath", "custom hooks")
+				hook = filepath.Join(dir, "custom hooks", "pre-commit")
+			case "absolute":
+				hooksDir := filepath.Join(t.TempDir(), "shared hooks")
+				runTestCommand(t, dir, env, "git", "config", "core.hooksPath", hooksDir)
+				hook = filepath.Join(hooksDir, "pre-commit")
+			}
+			if tt.gitWarning {
+				runTestCommand(t, dir, env, "git", "config", "core.fsyncObjectFiles", "true")
+			}
+			cwd := dir
+			if tt.nested {
+				cwd = filepath.Join(dir, "nested")
+				if err := os.Mkdir(cwd, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			runTestCommand(t, cwd, env, binary, "init")
+			content, err := os.ReadFile(hook)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(string(content), "#!/bin/sh\n") {
+				t.Errorf("hook does not start with the shell shebang:\n%s", content)
+			}
+
+			writeTestFile(t, filepath.Join(dir, "ready.yaml"), []byte("tasks:\n  - name: check\n    command: exit 7\n"))
+			writeTestFile(t, filepath.Join(dir, "tracked.txt"), []byte("changed\n"))
+			runTestCommand(t, dir, env, "git", "add", "tracked.txt")
+			initialHead := runTestCommand(t, dir, env, "git", "rev-parse", "HEAD")
+			cmd := exec.Command("git", "commit", "-qm", "checked")
+			cmd.Dir = dir
+			cmd.Env = env
+			output, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatalf("commit succeeded despite the failing task:\n%s", output)
+			}
+			if !strings.Contains(string(output), "Running task check...") || !strings.Contains(string(output), "Failure") {
+				t.Errorf("Git did not run the installed hook:\n%s", output)
+			}
+			if head := runTestCommand(t, dir, env, "git", "rev-parse", "HEAD"); head != initialHead {
+				t.Error("failed hook allowed a commit")
+			}
+		})
+	}
+}
+
+func TestHookOverwrite(t *testing.T) {
+	binary := buildReady(t)
+	env := readyTestEnv(binary)
+	const original = "#!/bin/sh\nexit 0\n"
+
+	for _, tt := range []struct {
+		name          string
+		hooksPath     string
+		input         string
+		wantOverwrite bool
+	}{
+		{name: "overwrite", input: "yes\n", wantOverwrite: true},
+		{name: "decline", input: "no\n"},
+		{name: "EOF"},
+		{name: "overwrite configured hook", hooksPath: "custom hooks", input: "yes\n", wantOverwrite: true},
+		{name: "decline configured hook", hooksPath: "custom hooks", input: "no\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			runTestCommand(t, dir, env, "git", "init", "-q", "--template=")
+			hooksDir := filepath.Join(dir, ".git", "hooks")
+			if tt.hooksPath != "" {
+				runTestCommand(t, dir, env, "git", "config", "core.hooksPath", tt.hooksPath)
+				hooksDir = filepath.Join(dir, tt.hooksPath)
+			}
+			if err := os.MkdirAll(hooksDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			hook := filepath.Join(hooksDir, "pre-commit")
+			writeTestFile(t, hook, []byte(original))
+			cmd := exec.Command(binary, "init")
+			cmd.Dir = dir
+			cmd.Env = env
+			cmd.Stdin = strings.NewReader(tt.input)
+			output, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("init failed: %v\n%s", err, output)
+			}
+			if !strings.Contains(string(output), "A pre-commit hook already exists") {
+				t.Errorf("missing overwrite prompt:\n%s", output)
+			}
+			content, err := os.ReadFile(hook)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantOverwrite {
+				if !strings.Contains(string(content), "Hook created by Ready") {
+					t.Errorf("hook was not replaced:\n%s", content)
+				}
+			} else if string(content) != original {
+				t.Errorf("hook changed without confirmation:\n%s", content)
+			}
+			if runtime.GOOS != "windows" {
+				info, err := os.Stat(hook)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if executable := info.Mode()&0o100 != 0; executable != tt.wantOverwrite {
+					t.Errorf("executable = %v, want %v", executable, tt.wantOverwrite)
+				}
+			}
+		})
+	}
+}
+
+func TestHookInstallationErrors(t *testing.T) {
+	binary := buildReady(t)
+	env := readyTestEnv(binary)
+
+	for _, tt := range []struct {
+		name    string
+		blocked bool
+	}{
+		{name: "not a Git repository"},
+		{name: "hooks path is a file", blocked: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			blocked := filepath.Join(dir, "blocked")
+			if tt.blocked {
+				runTestCommand(t, dir, env, "git", "init", "-q", "--template=")
+				writeTestFile(t, blocked, []byte("keep\n"))
+				runTestCommand(t, dir, env, "git", "config", "core.hooksPath", blocked)
+			} else if err := os.MkdirAll(filepath.Join(dir, ".git", "hooks"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(binary, "init")
+			cmd.Dir = dir
+			cmd.Env = env
+			output, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(output), "Error installing hook:") {
+				t.Errorf("expected installation failure, got %v\n%s", err, output)
+			}
+			if _, err := os.Stat(filepath.Join(dir, ".git", "hooks", "pre-commit")); !os.IsNotExist(err) {
+				t.Errorf("unexpected default hook: %v", err)
+			}
+			if tt.blocked {
+				content, err := os.ReadFile(blocked)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(content) != "keep\n" {
+					t.Errorf("existing file changed to %q", content)
+				}
+			}
+		})
+	}
+}
+
 func TestInterruptedTask(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("sending interrupt and termination signals is not supported on Windows")
