@@ -32,6 +32,10 @@ ready init
 
 This will check for any existing pre-commit hook, and if found, it will prompt to override it or abort the process. If no hook is found, a new one with execution rights will be created.
 
+The hook stops the commit if a task fails, Ready is interrupted, or a task changes a tracked file. Ready does not stage changes. Review the changes, stage the intended content, and commit again.
+
+After you update Ready, run `ready init` again to update the installed hook. Confirm the overwrite when prompted.
+
 3. Create tasks file
 
 Create a file named `ready.yaml` and place it in the repository root path (where the folder `.git` is located).
