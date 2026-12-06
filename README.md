@@ -75,6 +75,10 @@ tasks: # Array of tasks to be run (required)
     command: gofumpt -l -w . # Command to run (required)
 ```
 
+The `tasks` list is required. Use `tasks: []` to run no tasks. Each task requires a non-blank `name` and `command`.
+
+Ready rejects empty or null configurations, unknown fields, and duplicate YAML keys. It checks all tasks before execution and exits with a nonzero status if the configuration is invalid.
+
 ## Example
 
 ![example-fail](example-fail.png)

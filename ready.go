@@ -160,12 +160,30 @@ func (c *config) withYAML() (*config, error) {
 		return nil, fmt.Errorf("reading file: %w", err)
 	}
 
-	err = yaml.Unmarshal([]byte(data), &c)
+	err = yaml.UnmarshalStrict(data, c)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshalling data: %w", err)
 	}
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
 
 	return c, nil
+}
+
+func (c *config) validate() error {
+	if c.Tasks == nil {
+		return errors.New("tasks is required")
+	}
+	for i, t := range c.Tasks {
+		if strings.TrimSpace(t.Name) == "" {
+			return fmt.Errorf("task %d: name is required", i+1)
+		}
+		if strings.TrimSpace(t.Command) == "" {
+			return fmt.Errorf("task %d (%q): command is required", i+1, t.Name)
+		}
+	}
+	return nil
 }
 
 func runTask(t task) (string, error) {
